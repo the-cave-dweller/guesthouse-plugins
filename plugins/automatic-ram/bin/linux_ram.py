@@ -4,10 +4,11 @@ from pathlib import Path
 
 MIB = 1024 * 1024
 GIB = 1024  # MiB
+GIB_BYTES = GIB * MIB
 MAX_START_MIB = 16 * GIB
 
 
-def capacity(proc=Path("/proc"), groups=Path("/sys/fs/cgroup")):
+def capacity_bytes(proc=Path("/proc"), groups=Path("/sys/fs/cgroup")):
     info = {}
     for line in (proc / "meminfo").read_text().splitlines():
         name, _, value = line.partition(":")
@@ -15,7 +16,7 @@ def capacity(proc=Path("/proc"), groups=Path("/sys/fs/cgroup")):
             n, unit = value.split()
             if unit != "kB":
                 raise ValueError("Unexpected memory unit")
-            info[name] = int(n) // 1024
+            info[name] = int(n) * 1024
     total, free = info["MemTotal"], info["MemAvailable"]
     if not 0 <= free <= total or not total:
         raise ValueError("Invalid memory counters")
@@ -39,8 +40,8 @@ def capacity(proc=Path("/proc"), groups=Path("/sys/fs/cgroup")):
             used = int((group / "memory.current").read_text())
             if limit <= 0 or used < 0:
                 raise ValueError("Invalid cgroup limit")
-            total = min(total, limit // MIB)
-            free = min(free, max(0, limit - used) // MIB)
+            total = min(total, limit)
+            free = min(free, max(0, limit - used))
         if group == groups:
             break
         group = group.parent
@@ -51,25 +52,32 @@ def target_mib(total):
     return min(total // (2 * GIB) * GIB, MAX_START_MIB)
 
 
+def estimate_bytes(total, free):
+    """Return whole GiB in MiB. Keep the Linux margin in bytes until admission."""
+    if not 0 <= free <= total:
+        return None
+    target = max(4, target_mib(total // MIB) // GIB)
+    # Use the native offer for one Windows guest. Only the host can account for peers.
+    desktop = max(6 * GIB_BYTES, min(16 * GIB_BYTES, total // 4))
+    offer = (total - 2 * GIB_BYTES - desktop) // GIB_BYTES
+    if offer < 4 and total >= 9 * GIB_BYTES:
+        offer = 4
+    reserve = max(4 * GIB_BYTES, min(18 * GIB_BYTES, total // 4))
+    budget = min(target, (free - reserve) // GIB_BYTES, offer)
+    return budget * GIB if budget >= 4 else None
+
+
 def estimate(total, free):
-    # A rough next-start target. The host alone knows the actual launch offer.
-    floor = 4096
-    target = max(floor, target_mib(total))
-    # Assume one Windows guest. Keep a desktop allowance and 2 GiB for GPU I/O.
-    offer = total - 2048 - max(6144, min(16384, total // 4))
-    if offer < floor and total >= floor + 3072 + 2048:
-        offer = floor
-    reserve = max(4096, min(18432, total // 4))
-    budget = min(target, free - reserve, offer)
-    return budget // GIB * GIB if budget >= floor else None
+    return estimate_bytes(total * MIB, free * MIB)
 
 
 def report():
     try:
-        total, free = capacity()
+        total_bytes, free_bytes = capacity_bytes()
     except (OSError, ValueError, KeyError):
         return "warn", "Read only. Linux memory limits unavailable."
-    guess = estimate(total, free)
+    guess = estimate_bytes(total_bytes, free_bytes)
+    total, free = total_bytes // MIB, free_bytes // MIB
     label = f"Start estimate now {guess // GIB} GiB" if guess else "Limited headroom for another start"
     text = (f"Read only. Linux scope {total} MiB, {free} MiB available. "
             f"Startup target {target_mib(total) // GIB} GiB. {label}.")

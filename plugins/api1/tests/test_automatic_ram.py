@@ -17,7 +17,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[2] / "automatic-ram"
 sys.path.insert(0, str(ROOT / "bin"))
 from controller import Controller, Policy, Sample
-from linux_ram import capacity, estimate, MIB
+from linux_ram import capacity_bytes, estimate, estimate_bytes, MIB
 sys.path.pop(0)
 
 PERMISSIONS = ["events", "memory-start", "memory-status", "memory-request"]
@@ -47,6 +47,15 @@ class Sizing(unittest.TestCase):
         self.assertIsNone(estimate(8192, 7500))
         self.assertEqual(estimate(15872, 15872), 7168)
 
+    def test_reserve_is_not_rounded_down_to_mib_before_admission(self):
+        self.assertIsNone(estimate(16385, 8192))
+        self.assertEqual(estimate(16385, 9216), 4096)
+        for size in (16, 32, 48, 64):
+            total = size * 1024 * MIB + 4096
+            free = total // 4 + 8 * 1024 * MIB
+            self.assertEqual(estimate_bytes(total, free), 8192)
+            self.assertEqual(estimate_bytes(total, free - 1), 7168)
+
     def test_nested_limit_and_usage(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -59,14 +68,14 @@ class Sizing(unittest.TestCase):
             (leaf / "memory.max").write_text("max")
             (leaf.parent / "memory.max").write_text(str(16384 * MIB))
             (leaf.parent / "memory.current").write_text(str(6144 * MIB))
-            self.assertEqual(capacity(root, root), (16384, 10240))
+            self.assertEqual(capacity_bytes(root, root), (16384 * MIB, 10240 * MIB))
             (leaf / "memory.max").write_text(str(12288 * MIB))
             (leaf / "memory.current").write_text(str(2048 * MIB))
             (leaf.parent / "memory.current").write_text(str(15360 * MIB))
-            self.assertEqual(capacity(root, root), (12288, 1024))
+            self.assertEqual(capacity_bytes(root, root), (12288 * MIB, 1024 * MIB))
             (leaf / "memory.current").write_text("-1")
             with self.assertRaises(ValueError):
-                capacity(root, root)
+                capacity_bytes(root, root)
 
 
 class Decisions(unittest.TestCase):
