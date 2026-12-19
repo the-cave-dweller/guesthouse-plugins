@@ -1,6 +1,6 @@
 # Automatic RAM
 
-Start near half of the memory available to the PC. Let a busy Windows guest borrow more when Linux has room, then return unused memory even below the starting size.
+Start Windows with half the PC’s RAM, up to **32 GiB**. Let a busy Windows guest borrow more when Linux has room, then return unused memory even below the starting size.
 
 **For current Guesthouse, use the read-only monitor.** It shows an estimate on the plugin row. The controller is an experimental client for the [memory permissions discussed in Guesthouse #1191](https://github.com/ruxnlabs/guesthouse/pull/1191#issuecomment-7870946038). Neither standard API 1 nor the native RAM implementation in that PR provides those permissions.
 
@@ -21,9 +21,9 @@ The estimate includes the running VM's current cost. The next full start can hav
 
 With the VM stopped, allow the memory permissions and turn on **Set RAM automatically**. This per-machine switch starts off. The host reads the approved rule before launching the VM and retains the saved manual value. Turn it off to stop new requests and use the manual value at the next full start.
 
-- **Startup** uses half the smaller of physical RAM and visible memory limits, rounded down to GiB. The host checks its own offer, current headroom, other VMs and device reserves. Windows needs at least 4 GiB. If the minimum does not fit, the host must decline the automatic start.
+- **Startup** uses half the smaller of physical RAM and visible memory limits, rounded down to GiB and capped at 32 GiB. The host checks its own offer, current headroom, other VMs and device reserves. Windows needs at least 4 GiB. If the minimum does not fit, the host must decline the automatic start.
 - **Windows** uses one request at a time. Low free memory or rising commit can trigger a loan after the first minute. Linux pressure blocks growth and can trigger a return on the next fresh sample. Paging, rising demand or a busy working set can veto the cut. The policy spaces idle returns at least 20 seconds apart.
-- **Limits** follow each machine. A 16 GiB scope targets 8 GiB at launch, a 32 GiB scope targets 16 GiB and a 128 GiB scope targets 64 GiB when admitted. Half is neither the minimum nor the ceiling. A maximum address range is different from a driver grant or physical backing.
+- **Limits** follow each machine. A 16 GiB scope targets 8 GiB at launch, a 32 GiB scope targets 16 GiB and a 1,024 GiB scope targets 32 GiB when admitted. The 32 GiB cap applies only at launch. A supported Windows guest can grow beyond it and fall below its initial grant. Manual RAM settings are independent. A maximum address range is different from a driver grant or physical backing.
 
 The plugin cannot guarantee that an abrupt Linux allocation will succeed. The host must reserve memory, arbitrate competing VMs and handle pressure even if the plugin stops. See PROTOCOL.md in the source tree or control ZIP for the exact exchange and failure behavior.
 
@@ -41,7 +41,7 @@ The tests unpack the ZIPs and run their entry points against a local simulated s
 
 ## Replay the recorded Windows workload
 
-Download [Live-RAM.csv](https://github.com/the-cave-dweller/guesthouse-plugins/blob/f912c0689b63f4e4755448a261c81f094538c9f9/Live-RAM.csv) and run `python3 -B plugins/automatic-ram/replay.py Live-RAM.csv > decisions.csv` from the repository root.
+Download [Live-RAM.csv](https://github.com/the-cave-dweller/guesthouse-plugins/blob/754a8bb5a7110eac5efdd86d2013139f2177fb0d/Live-RAM.csv) and run `python3 -B plugins/automatic-ram/replay.py Live-RAM.csv > decisions.csv` from the repository root.
 
 The tool scores the 271 direct I/O samples from the 16 GiB run. The recorded grant, driver free memory, commit, file backing and scope headroom are inputs. The model assumes one guest, a 4 GiB reserve, no paging veto and both directions enabled. It discounts unbacked grants and models request spacing. The next sample always uses the original recording. Do not add the deltas together or interpret them as completed changes.
 

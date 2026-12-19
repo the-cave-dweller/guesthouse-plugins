@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Windows policy. The host must independently admit and confirm every move."""
 from dataclasses import dataclass, fields
+from linux_ram import MAX_START_MIB
 
 BLOCK = 256
 STEP = 2048
@@ -47,7 +48,7 @@ class Sample:
         s = cls(**values)
         require(0 <= now - s.measured_ms <= FRESH_MS)
         require(4096 <= s.floor_mib <= s.grant_mib <= s.limit_mib <= s.capacity_mib)
-        require(s.floor_mib <= s.start_mib <= s.limit_mib)
+        require(s.floor_mib <= s.start_mib <= min(s.limit_mib, MAX_START_MIB))
         require(s.available_mib <= s.grant_mib and s.committed_mib > 0)
         require(all(n % BLOCK == 0 for n in (s.start_mib, s.grant_mib, s.floor_mib)))
         return s

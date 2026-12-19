@@ -4,6 +4,7 @@ from pathlib import Path
 
 MIB = 1024 * 1024
 GIB = 1024  # MiB
+MAX_START_MIB = 32 * GIB
 
 
 def capacity(proc=Path("/proc"), groups=Path("/sys/fs/cgroup")):
@@ -46,10 +47,14 @@ def capacity(proc=Path("/proc"), groups=Path("/sys/fs/cgroup")):
     return total, free
 
 
+def target_mib(total):
+    return min(total // (2 * GIB) * GIB, MAX_START_MIB)
+
+
 def estimate(total, free):
     # A rough next-start target. The host alone knows the actual launch offer.
     floor = 4096
-    target = max(floor, total // 2)
+    target = max(floor, target_mib(total))
     # Assume one Windows guest. Keep a desktop allowance and 2 GiB for GPU I/O.
     offer = total - 2048 - max(6144, min(16384, total // 4))
     if offer < floor and total >= floor + 3072 + 2048:
@@ -67,5 +72,5 @@ def report():
     guess = estimate(total, free)
     label = f"Start estimate now {guess // GIB} GiB" if guess else "Limited headroom for another start"
     text = (f"Read only. Linux scope {total} MiB, {free} MiB available. "
-            f"Half target {total // (2 * GIB)} GiB. {label}.")
+            f"Startup target {target_mib(total) // GIB} GiB. {label}.")
     return "ok" if guess else "warn", text

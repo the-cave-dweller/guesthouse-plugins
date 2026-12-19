@@ -10,7 +10,7 @@ import time
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from linux_ram import report
+from linux_ram import MAX_START_MIB, report
 
 PLUGIN = "automatic-ram"
 STOP = ("stopping", "stopped")
@@ -108,7 +108,7 @@ def control(link, hello):
                 status(link, "warn", "No automatic budget for this boot. Check permissions and start again.")
                 return
             start = packet["start_mib"]
-            require(type(start) is int and start >= 4096)
+            require(type(start) is int and 4096 <= start <= MAX_START_MIB)
             if not live or packet.get("live") is not True:
                 status(link, "ok", f"Automatic start {start} MiB. Live changes are off.")
                 return

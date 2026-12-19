@@ -38,8 +38,9 @@ def decide(policy, ms, **changes):
 
 class Sizing(unittest.TestCase):
     def test_half_and_minimum(self):
-        for total in (16, 24, 32, 96, 128, 512):
-            self.assertEqual(estimate(total * 1024, total * 1024), total * 512)
+        for total in (16, 24, 32, 48, 64, 96, 128, 512, 1024):
+            self.assertEqual(estimate(total * 1024, total * 1024), min(total * 512, 32768))
+        self.assertEqual(estimate(1024 * 1024, 24 * 1024), 6144)
         self.assertIsNone(estimate(16384, 7000))
         self.assertEqual(estimate(16384, 9216), 5120)
         self.assertEqual(estimate(10240, 9216), 4096)
@@ -76,6 +77,13 @@ class Decisions(unittest.TestCase):
                      dict(can_grow=False), dict(limit_mib=8192), dict(growth_room_mib=255)):
             self.assertEqual(decide(Policy(), 1000, available_mib=256, **args), 0)
 
+    def test_large_host_can_exceed_its_initial_cap_after_boot(self):
+        vm = dict(capacity_mib=1048576, limit_mib=1048576, start_mib=32768,
+                  grant_mib=32768, available_mib=512, committed_mib=33792)
+        self.assertEqual(decide(Policy(), 1000, **vm), 2048)
+        with self.assertRaises(ValueError):
+            decide(Policy(), 1000, **{**vm, "start_mib": 524288, "grant_mib": 524288})
+
     def test_fast_return_and_cooldown(self):
         policy = Policy()
         policy.requested(1024, 0)
@@ -105,7 +113,7 @@ class Decisions(unittest.TestCase):
                 range(12, 257, 4), (0, 255, 1024, 4096, 6144), (0, 255, 1024, 8192), (0, 3000)):
             total = gib * 1024
             for grant in (total // 2, total - 256):
-                delta = decide(Policy(), 1000, grant_mib=grant, start_mib=total // 2,
+                delta = decide(Policy(), 1000, grant_mib=grant, start_mib=min(total // 2, 32768),
                                capacity_mib=total, limit_mib=total, available_mib=free,
                                growth_room_mib=room, reclaim_mib=pressure)
                 self.assertEqual(delta % 256, 0)
@@ -201,6 +209,7 @@ class Packages(unittest.TestCase):
                 self.assertEqual(cfg["capabilities"], PERMISSIONS)
                 self.assertEqual(cfg["memory_start"]["live_targets"], ["windows"])
                 self.assertEqual(cfg["memory_start"]["initial_percent"], 50)
+                self.assertEqual(cfg["memory_start"]["max_initial_mib"], 32768)
                 self.assertFalse(cfg["setting"][0]["default"])
 
     @contextmanager
