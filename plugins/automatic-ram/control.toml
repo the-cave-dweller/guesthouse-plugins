@@ -1,0 +1,20 @@
+api = 1
+targets = ["windows"]
+id = "automatic-ram"
+name = "Automatic RAM"
+version = "0.1.0"
+description = "Start near half of usable RAM. Let Windows borrow and return memory. Requires the memory extension."
+run = "bin/host"
+capabilities = ["events", "memory-start", "memory-status", "memory-request"]
+
+[[setting]]
+key = "automatic_ram"
+kind = "toggle"
+label = "Set RAM automatically"
+default = false
+
+[memory_start]
+enabled_by = "automatic_ram"
+initial_percent = 50
+ceiling = "host-budget"
+live_targets = ["windows"]

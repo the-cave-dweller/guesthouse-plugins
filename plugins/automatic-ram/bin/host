@@ -1,0 +1,174 @@
+#!/usr/bin/env -S python3 -IB
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Run inside a single Guesthouse plugin session on Linux."""
+import json
+import os
+from pathlib import Path
+import socket
+import sys
+import time
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from linux_ram import report
+
+PLUGIN = "automatic-ram"
+STOP = ("stopping", "stopped")
+REBOOT = ("guest-restarting", "qemu-replaced")
+
+
+def clock():
+    return time.monotonic_ns() // 1_000_000
+
+
+def receive(link):
+    data = link.recv(65537)
+    if not data:
+        raise EOFError
+    if len(data) > 65536:
+        raise ValueError
+    packet = json.loads(data)
+    if not isinstance(packet, dict) or not isinstance(packet.get("t"), str):
+        raise ValueError
+    return packet
+
+
+def send(link, **packet):
+    data = json.dumps(packet, separators=(",", ":")).encode()
+    if link.send(data) != len(data):
+        raise OSError("Incomplete packet")
+
+
+def status(link, level, text):
+    send(link, t="status", level=level, text=text[:200])
+
+
+def ending(packet):
+    return (packet["t"] == "revoked" or
+            packet["t"] == "event" and packet.get("kind") in STOP)
+
+
+def monitor(link):
+    previous = None
+    refresh = 0
+    while True:
+        now = clock()
+        if now >= refresh:
+            info = report()
+            if info != previous:
+                status(link, *info)
+                previous = info
+            refresh = now + 10000
+        link.settimeout(max(0.1, (refresh - now) / 1000))
+        try:
+            msg = receive(link)
+        except TimeoutError:
+            continue
+        if ending(msg):
+            return
+
+
+def control(link, hello):
+    from controller import Controller, require
+
+    allowed = set(hello["granted"])
+    enabled = hello.get("settings", {}).get("automatic_ram") is True
+    live = "memory-request" in allowed
+    if not enabled or not {"memory-start", "memory-status"} <= allowed:
+        status(link, "warn" if enabled else "ok",
+               "Automatic RAM is off or missing permission. Changes apply at the next full start.")
+        return
+
+    send(link, t="memory-status", id=2, subscribe=live)
+    deadline = clock() + 8000
+    controller = None
+    last_label = None
+    next_label = 0
+    while True:
+        remaining = deadline - clock()
+        require(remaining > 0)
+        link.settimeout(remaining / 1000)
+        packet = receive(link)
+        now = clock()
+        if ending(packet):
+            return
+        if packet["t"] == "event":
+            if packet["kind"] in REBOOT:
+                status(link, "warn", "Automatic RAM paused. A full start needs a fresh memory budget.")
+                return
+            continue
+        if packet["t"] == "settings":
+            if packet["settings"].get("automatic_ram") is not True:
+                status(link, "ok", "Automatic RAM is off. Manual RAM resumes on the next full start.")
+                return
+            continue
+        if controller is None:
+            require(packet["t"] == "answer" and packet.get("id") == 2 and now < deadline)
+            if packet.get("ok") is not True or packet.get("active") is not True:
+                status(link, "warn", "No automatic budget for this boot. Check permissions and start again.")
+                return
+            start = packet["start_mib"]
+            require(type(start) is int and start >= 4096)
+            if not live or packet.get("live") is not True:
+                status(link, "ok", f"Automatic start {start} MiB. Live changes are off.")
+                return
+            controller = Controller(packet["boot"], now)
+            status(link, "ok", f"Automatic start {start} MiB. Waiting for Windows counters.")
+        elif packet["t"] == "answer":
+            controller.answer(packet, now)
+            if not packet["ok"]:
+                status(link, "warn", "The host declined the change. Waiting for a fresh budget.")
+        elif packet["t"] == "memory-status":
+            require(packet.get("start_mib") == start)
+            request = controller.sample(packet, now)
+            if request:
+                send(link, **request)
+            s = controller.last
+            label = f"Windows grant {s.grant_mib} MiB. Guest available {s.available_mib} MiB."
+            backing = packet.get("backed_mib")
+            if type(backing) is int and 0 <= backing <= s.capacity_mib:
+                label += f" Backing {backing} MiB."
+            if request:
+                label += f" Requested {request['delta_mib']:+d} MiB."
+            elif controller.pending is not None or controller.expected is not None:
+                label += " Waiting for confirmation."
+            elif s.host_busy or s.reclaim_mib or s.peer_waiting:
+                label += " Linux needs memory."
+            if request or (now >= next_label and label != last_label):
+                status(link, "ok", label)
+                next_label = now + 5000
+                last_label = label
+        else:
+            raise ValueError
+        deadline = controller.deadline
+
+
+def run(link):
+    link.settimeout(8)
+    link.connect(os.environ["GUESTHOUSE_PLUGIN_SOCKET"])
+    send(link, t="hello", v=1, plugin=PLUGIN)
+    hello = receive(link)
+    machine = hello["machine"]
+    guest = machine["os"]
+    if (hello["t"] != "hello" or hello["v"] != 1 or hello["plugin"] != PLUGIN
+            or guest != "windows" or machine["id"] != os.environ["GUESTHOUSE_MACHINE"]
+            or not isinstance(hello["granted"], list) or "events" not in hello["granted"]):
+        return
+    send(link, t="subscribe", id=1, kinds=[*REBOOT, *STOP])
+    reply = receive(link)
+    if reply["t"] != "answer" or reply.get("id") != 1 or reply.get("ok") is not True:
+        return
+    if (HERE / "controller.py").is_file():
+        control(link, hello)
+    else:
+        monitor(link)
+
+
+with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as link:
+    try:
+        run(link)
+    except (OSError, EOFError, KeyError, ValueError, TypeError, AttributeError, RecursionError):
+        try:
+            status(link, "warn", "RAM monitoring stopped. Check the host connection and memory counters.")
+        except OSError:
+            pass
