@@ -23,9 +23,9 @@ The last three cases used one shared RAM file with seals against size changes, t
 
 ## Workload and earlier controls
 
-[Memory-workload.c](Memory-workload.c) writes a deterministic buffer, reads it twice per pass for five passes, then frees it. Set `SIZE` in MiB at compile time. Windows uses the `start` entry and Kernel32. Linux and macOS use `main`. The newer 16 GiB runs used 3,584 MiB in Windows. The 24 GiB runs used 6,144 MiB and changed the post-fill wait from 3 to 24 seconds to keep the workload resident across several controller checks. Linux held an additional 512 MiB in those runs. Preserve checksums as text when importing the CSVs.
+[Memory-workload.c](Memory-workload.c) writes a deterministic buffer, reads it twice per pass for five passes, then frees it. Set `SIZE` in MiB at compile time. Windows uses the `start` entry and Kernel32. Linux uses `main`. The newer 16 GiB runs used 3,584 MiB in Windows. The 24 GiB runs used 6,144 MiB and changed the post-fill wait from 3 to 24 seconds to keep the workload resident across several controller checks. Linux held an additional 512 MiB in those runs. Preserve checksums as text when importing the CSVs.
 
-The earlier runs used 2,048 MiB per guest and a 512 MiB Linux companion alongside sustained anonymous allocations. [Measurements.csv](Measurements.csv) contains host and QEMU observations. [Workloads.csv](Workloads.csv) has the timings in microseconds. [macOS.csv](macOS.csv) contains separate memory snapshots. The two desktops ran together only in `pair16` and `pair32`. The earlier live adjustments were scripted by phase. They test the underlying mechanism independently of the controller.
+The earlier runs used 2,048 MiB per guest and a 512 MiB Linux companion alongside sustained anonymous allocations. [Measurements.csv](Measurements.csv) contains host and QEMU observations. [Workloads.csv](Workloads.csv) has the timings in microseconds. The earlier live adjustments were scripted by phase. They test the underlying mechanism independently of the controller.
 
 All limits were Linux cgroup v2 scopes with swap disabled in the scope on a larger PC. Each condition is a single observation. These scans characterize memory behavior. They cannot predict application speed or frame rate.
 

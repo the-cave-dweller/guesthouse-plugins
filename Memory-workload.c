@@ -22,22 +22,6 @@ static void mem(void){U s[8]={64};GlobalMemoryStatusEx(s);visible=s[1]/MB;availa
 static void *take(U size){return VirtualAlloc(0,size,0x3000,4);}
 static void give(void *p,U size){(void)size;VirtualFree(p,0,0x8000);}
 #else
-#ifdef __APPLE__
-extern int usleep(unsigned);
-extern long write(int,const void*,unsigned long);
-extern int clock_gettime(int,void*);
-extern void *malloc(unsigned long);
-extern void free(void*);
-extern int sysctlbyname(const char*,void*,unsigned long*,void*,unsigned long);
-extern int host_statistics64(unsigned,int,int*,unsigned*);
-extern unsigned mach_host_self(void);
-static U visible,available;
-static void mem(void){
- unsigned long n=8;U total=0;sysctlbyname("hw.memsize",&total,&n,0,0);visible=total/MB;
- int st[64]={0};unsigned cnt=38;if(!host_statistics64(mach_host_self(),4,st,&cnt))available=(U)(st[0]+st[2])*4096/MB;
-}
-#define CT 6
-#else
 #include <unistd.h>
 #include <stdlib.h>
 #include <time.h>
@@ -45,7 +29,6 @@ static void mem(void){
 static U visible,available;
 static void mem(void){struct sysinfo s;sysinfo(&s);visible=(U)s.totalram*s.mem_unit/MB;available=(U)s.freeram*s.mem_unit/MB;}
 #define CT CLOCK_MONOTONIC
-#endif
 static U timer(void){long t[2];clock_gettime(CT,(void*)t);return (U)t[0]*1000000+t[1]/1000;}
 static void print(char *s,I n){write(1,s,n);}
 static void Sleep(I n){usleep(n*1000);}
