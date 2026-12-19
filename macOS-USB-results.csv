@@ -1,0 +1,5 @@
+macOS,phase,virtual_usb_devices,camera_in_system_profiler,mic_input_channels,hid_gamepad,hid_vendor_defined
+26.7.3,before,0,0,0,0,0
+26.7.3,connected,4,1,1,1,1
+26.7.3,removed,0,0,0,0,0
+26.7.3,reconnected,4,1,1,1,1

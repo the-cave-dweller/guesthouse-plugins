@@ -1,13 +1,21 @@
 # Which USB mode should I use?
 
-This guide covers the proposed Linux controls for a Windows VM. Availability depends on the installed build.
+On the Linux host, open **Hardware → USB Devices** for the Windows or macOS VM. Both use the same controls. Availability depends on the running VM and its USB support. Printer sharing and Windows driver guidance are separate Windows features.
 
-| What you need | Choose | What Windows sees |
+[See the USB controls (one-page PDF)](USB-Streams.pdf) · [Streaming guide](https://github.com/the-cave-dweller/guesthouse-plugins/blob/641292896298bb7dfce986e6dea0d3768b235f78/docs/usb-streams.md)
+
+| What you need | Choose | What the guest sees |
 | --- | --- | --- |
 | A manufacturer driver or custom device protocol | **Attach** | The physical USB device forwarded by QEMU |
 | A name or help identifying a device | **Read only** | Nothing. Inspection stays in Linux. |
 | A camera, microphone or gamepad while Linux keeps the device | **Stream to VM** in the streaming proposal | A virtual USB input with the supported functions |
-| A printer already working through Linux CUPS | **Printers → Manage → Add to Windows** for an existing IPPS share | A printer on the network |
+| A printer already working through Linux CUPS (Windows guest) | **Printers → Manage → Add to Windows** for an existing IPPS share | A printer on the network |
+
+## Select individual inputs
+
+1. Open **Read only** for the device. The hardware ID stays visible under its alias. Choose **Add** beside each input you want to send. Camera and microphone are independent.
+2. Use **Remove** to drop one input or **Clear** to empty the local group. No capture begins while you choose.
+3. Choose **Stream to VM**. The host checks all selected inputs and chooses the controller format automatically. If a check fails, use **Look Again**. A build missing a required model cannot stream the group.
 
 ## How to undo the selection
 
