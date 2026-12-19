@@ -11,7 +11,7 @@ fn main() {
         let total = u64::from(gib) * (1_u64 << 30);
         let plan = sizing::choose_gib(total, total, total, 4 << 30, 4).unwrap();
         let initial = plan.initial_gib * 1024;
-        assert_eq!(initial, (gib / 2).min(32) * 1024);
+        assert_eq!(initial, (gib / 2).min(16) * 1024);
         for used in [2048, 4096, 6144, 8192, 12288, 16384]
             .into_iter()
             .filter(|x| x + 2048 <= initial)
