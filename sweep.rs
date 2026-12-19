@@ -1,12 +1,17 @@
 #[path = "pr/shared/start-checks/src/dynamic_ram.rs"]
 mod policy;
+#[path = "pr/shared/start-checks/src/startup_ram.rs"]
+mod sizing;
 use policy::{Controller, Sample};
 fn main() {
     println!(
         "scope_gib,initial_mib,synthetic_used_mib,minimum_idle_grant_mib,elapsed_model_seconds,next_load_grant_mib"
     );
-    for gib in 16..=1024 {
-        let initial = gib / 2 * 1024;
+    for gib in 16_u32..=1024 {
+        let total = u64::from(gib) * (1_u64 << 30);
+        let plan = sizing::choose_gib(total, total, total, 4 << 30, 4).unwrap();
+        let initial = plan.initial_gib * 1024;
+        assert_eq!(initial, (gib / 2).min(32) * 1024);
         for used in [2048, 4096, 6144, 8192, 12288, 16384]
             .into_iter()
             .filter(|x| x + 2048 <= initial)
