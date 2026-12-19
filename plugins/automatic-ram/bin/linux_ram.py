@@ -4,7 +4,7 @@ from pathlib import Path
 
 MIB = 1024 * 1024
 GIB = 1024  # MiB
-MAX_START_MIB = 32 * GIB
+MAX_START_MIB = 16 * GIB
 
 
 def capacity(proc=Path("/proc"), groups=Path("/sys/fs/cgroup")):

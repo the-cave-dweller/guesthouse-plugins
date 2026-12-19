@@ -6,7 +6,7 @@ This is the experimental client's wire format. The names are provisional. Guesth
 
 Before QEMU starts, a host with the extension checks machine consent for `memory-start` and reads the approved manifest and machine setting. The `memory_start` table supplies the toggle key, starting percentage, maximum starting grant, ceiling policy and eligible live targets. No plugin process runs at this point.
 
-The host recalculates the offer on each full start. Use the lower of physical RAM and all visible cgroup limits. Exclude swap. Round half down to GiB and apply both `max_initial_mib` (32,768 MiB) and the admissible startup offer. Keep the live address limit independent. A 1 TiB scope starts at most at 32 GiB and can exceed that after launch. Reject a start that cannot meet the minimum. Preserve the manual setting. The host budget controls the maximum address range and any smaller backend limit. Do not reserve that whole range as physical pages.
+The host recalculates the offer on each full start. Use the lower of physical RAM and all visible cgroup limits. Exclude swap. Round half down to GiB and apply both `max_initial_mib` (16,384 MiB) and the admissible startup offer. Keep the live address limit independent. All scopes above 32 GiB target 16 GiB initially and can exceed that after launch. Reject a start that cannot meet the minimum. Preserve the manual setting. The host budget controls the maximum address range and any smaller backend limit. Do not reserve that whole range as physical pages.
 
 Allow one controller per machine. A native policy, another controller, a missing driver or a disabled setting prevents a second live owner. The host retains responsibility for urgent reclaim. Stop new work on revocation, disable, disconnect or reboot.
 

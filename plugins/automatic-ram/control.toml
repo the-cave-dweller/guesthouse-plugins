@@ -2,8 +2,8 @@ api = 1
 targets = ["windows"]
 id = "automatic-ram"
 name = "Automatic RAM"
-version = "0.1.1"
-description = "Start near half of usable RAM, up to 32 GiB. Let Windows borrow and return memory. Requires the memory extension."
+version = "0.1.2"
+description = "Start with half on PCs up to 32 GiB, or 16 GiB on larger PCs. Let Windows borrow and return memory. Requires the memory extension."
 run = "bin/host"
 capabilities = ["events", "memory-start", "memory-status", "memory-request"]
 
@@ -16,6 +16,6 @@ default = false
 [memory_start]
 enabled_by = "automatic_ram"
 initial_percent = 50
-max_initial_mib = 32768
+max_initial_mib = 16384
 ceiling = "host-budget"
 live_targets = ["windows"]
