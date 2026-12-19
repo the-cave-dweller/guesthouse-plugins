@@ -2,6 +2,14 @@
 
 [Open the one-page design](Guesthouse-RAM.pdf). The control is a mock-up. The code and the discussion are in the upstream pull request. These files let reviewers inspect the samples without adding binaries to the app.
 
+## QEMU startup checks
+
+[QEMU-layouts.csv](QEMU-layouts.csv) records 35 paused KVM configurations on the same AMD host. I supplied effective RAM sizes of 16, 32, 48, 64, 96, 128 and 1,024 GiB to the startup calculation. I also restricted available memory for the 1,024 GiB case to test every smaller start from 4 to 31 GiB. The preview generated the Q35 memory arguments for each case. QEMU 11.1.3 ran with `-S`, a size-sealed sparse file, the VMBus bridge and the Windows Dynamic Memory device. No VM disk, network or GPU was attached. The probe skipped physical preallocation and ran inside a 512 MiB Linux scope.
+
+The initial size matched both `query-balloon` and the base size in `query-memory-size-summary` every time. QEMU includes the extension range in `plugged-memory` before Windows starts. That field alone cannot measure a grant. For a 32 GiB start and a GPU window at 1 TiB, the 916 GiB extension begins at 64 GiB. It leaves room for the Q35 PCI aperture below the AMD reserved range. With 30 slots, 948 GiB was accepted and 949 GiB failed the address check. The [QEMU PC memory map](https://github.com/qemu/qemu/blob/master/hw/i386/pc.c#L562-L577) accounts for the padding per slot. The [Q35 default](https://github.com/qemu/qemu/blob/master/hw/pci-host/q35.c#L43) adds a 32 GiB PCI aperture.
+
+QEMU still warns about the alignment. The results confirm device placement and initial size before the first guest instruction. They do not establish physical capacity, full growth to the address limit or Windows boot on a physical 1 TiB machine. The running Windows tests below used an earlier 32-slot layout.
+
 ## Reading the Windows controller runs
 
 [Live-RAM.csv](Live-RAM.csv) has one row per observation. [Live-workloads.csv](Live-workloads.csv) contains the readings from inside the test process. Each run starts its own relative clock. A GiB is 1,024 MiB. Blank fields mean unavailable. A zero for both free and committed on the first sample means the memory driver had yet to report.
