@@ -290,6 +290,8 @@ fn passing(title: &str) -> Check {
 
 fn with_cards(scratch: &Scratch, cards: &[(&str, u32)]) -> Context {
     let mut context = scratch_context(scratch);
+    // Let Windows reach the driver and disk checks even on single-core runners.
+    context.cpus = crate::host::stand_in::fake_cpus(scratch, "cpus", &[32768; 8]);
     context.pci_devices = scratch.path("pci");
     context.pci_names = scratch.write("pci.ids", NAMES);
     for (address, device) in cards {

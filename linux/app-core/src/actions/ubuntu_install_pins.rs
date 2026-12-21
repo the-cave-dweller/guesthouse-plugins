@@ -45,7 +45,9 @@ fn the_installer_is_given_two_hours_to_power_off() {
 #[test]
 fn every_refusal_before_an_ubuntu_install_and_its_first_step() {
     let scratch = Scratch::new();
-    let context = scratch_context(&scratch);
+    let mut context = scratch_context(&scratch);
+    // The installer checks its two cores before it checks the missing ISO.
+    context.cpus = crate::host::stand_in::fake_cpus(&scratch, "cpus", &[32768; 8]);
     let host = RecordingHost::default();
     let elsewhere = crate::machine::Machine {
         kind: crate::machine::Kind::Linux,
