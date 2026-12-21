@@ -1,0 +1,36 @@
+name: Integrated Windows RAM preview
+on:
+  push:
+    branches: [review/windows-live-ram-ci]
+
+permissions:
+  contents: read
+
+jobs:
+  live-ram:
+    if: github.repository == 'the-cave-dweller/guesthouse-plugins'
+    name: RAM policy, GPU-PV command line and default build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    container:
+      image: registry.fedoraproject.org/fedora:44
+    steps:
+      - name: Install Linux test dependencies
+        timeout-minutes: 10
+        run: |
+          dnf -y --setopt=minrate=200k --setopt=timeout=20 install gcc git xz findutils which binutils pkgconf-pkg-config rust cargo \
+            tar zstd qemu-img p7zip p7zip-plugins genisoimage swtpm openssl openssh-clients bubblewrap util-linux shadow-utils
+          useradd --create-home tester
+          rustc --version
+          cargo --version
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Test controller and GPU-PV launch plans without starting a VM
+        shell: bash
+        run: |
+          set -euo pipefail
+          chown -R tester:tester "$GITHUB_WORKSPACE" /home/tester
+          runuser -u tester -- env HOME=/home/tester RUST_TEST_THREADS=4 CARGO_INCREMENTAL=0 \
+            CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 bash scripts/test-live-ram-ci.sh | tee "$RUNNER_TEMP/ram-ci.log"
+          grep '^RAM-CI ' "$RUNNER_TEMP/ram-ci.log" >> "$GITHUB_STEP_SUMMARY"
